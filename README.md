@@ -1,2 +1,1 @@
-# PulseOps
-AI-powered Investment Analysis Platform combining DCF valuation, fundamentals and news sentiment to generate risk-aware insights and decision support.
+PulseOps is an AI-powered API observability platform that monitors distributed microservices, detects anomalies using machine learning, and provides real-time insights through a scalable, cloud-native architecture.
