@@ -2,6 +2,8 @@
 
 An enterprise-ready, distributed system for collecting, analyzing, and monitoring API logs, metrics, and traces across microservices deployed in cloud, on-prem, and multi-cloud environments.
 
+[![PulseOps Demo](https://img.youtube.com/vi/4IWgjSIT8co/maxresdefault.jpg)](https://youtu.be/4IWgjSIT8co)
+
 ## 🏗️ System Architecture
 
 ![PulseOps Architecture](images/PulseOps-Architecture.png)
