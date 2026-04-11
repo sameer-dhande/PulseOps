@@ -1,0 +1,388 @@
+version: '3.8'
+
+services:
+  # OpenTelemetry Collector - Receives traces and metrics from services
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:latest
+    container_name: pulseops-otel-collector
+    ports:
+      - "4317:4317"   # OTLP/gRPC receiver
+      - "4318:4318"   # OTLP/HTTP receiver
+      - "8888:8888"   # Prometheus metrics exporter
+      - "13133:13133" # Health check
+    environment:
+      GOGC: 80
+    volumes:
+      - ../otel/otel-collector-config.yml:/etc/otel-collector-config.yml
+    command: ["--config=/etc/otel-collector-config.yml"]
+    depends_on:
+      - jaeger
+    networks:
+      - pulseops-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:13133"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # Jaeger - Distributed tracing visualization
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    container_name: pulseops-jaeger
+    ports:
+      - "16686:16686" # Jaeger UI
+      - "14250:14250" # gRPC receiver
+      - "9411:9411"   # Zipkin receiver
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+      COLLECTOR_ZIPKIN_HTTP_PORT: "9411"
+    networks:
+      - pulseops-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:14250"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # Prometheus - Metrics collection and storage
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: pulseops-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ../prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - ../prometheus/rules:/etc/prometheus/rules
+      - prometheus-storage:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=30d'
+      - '--web.enable-admin-api'
+    networks:
+      - pulseops-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9090/-/healthy"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # Grafana - Visualization dashboards
+  grafana:
+    image: grafana/grafana:latest
+    container_name: pulseops-grafana
+    ports:
+      - "3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_INSTALL_PLUGINS: grafana-piechart-panel,graph-core,timeseries-panel
+    volumes:
+      - ../grafana/provisioning:/etc/grafana/provisioning
+      - grafana-storage:/var/lib/grafana
+    networks:
+      - pulseops-network
+    depends_on:
+      - prometheus
+      - jaeger
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # Java Core Service - Authentication & Log Ingestion
+  java-core:
+    build:
+      context: ../../backend/java-core-service
+      dockerfile: Dockerfile
+    container_name: pulseops-java-core
+    ports:
+      - "8080:8080"
+      - "9090:9090"   # Prometheus metrics endpoint
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      JWT_SECRET: your-super-secret-key-change-in-production-minimum-32-characters-long
+      JWT_EXPIRATION: 3600000
+      JWT_REFRESH_EXPIRATION: 604800000
+      LOGGING_LEVEL_ROOT: INFO
+      LOGGING_LEVEL_COM_PULSEOPS: INFO
+      SPRING_DATASOURCE_URL: jdbc:h2:mem:pulseopsdb
+      SPRING_JPA_HIBERNATE_DDL_AUTO: create-drop
+      # OpenTelemetry
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_SDK_DISABLED: "false"
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: prometheus
+      OTEL_PROPAGATORS: jaeger,w3c
+      OTEL_RESOURCE_ATTRIBUTES: service.name=pulseops-core-service,service.version=1.0.0,environment=development
+      MANAGEMENT_TRACING_SAMPLING_PROBABILITY: "1.0"
+      MANAGEMENT_OTLP_TRACING_ENDPOINT: http://otel-collector:4317
+      # Kafka
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/api/auth/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - pulseops-network
+    depends_on:
+      - otel-collector
+    volumes:
+      - ../../backend/java-core-service/logs:/app/logs
+
+  # Node.js API Gateway
+  nodejs-gateway:
+    build:
+      context: ../../backend/nodejs-gateway
+      dockerfile: Dockerfile
+    container_name: pulseops-gateway
+    ports:
+      - "3000:3000"
+      - "9091:9091"   # Prometheus metrics endpoint
+    environment:
+      PORT: 3000
+      NODE_ENV: development
+      AUTH_SERVICE_URL: http://java-core:8080/api
+      CORE_SERVICE_URL: http://java-core:8080/api
+      PROCESSOR_SERVICE_URL: http://go-processor:8081/api
+      JWT_SECRET: your-super-secret-key-change-in-production-minimum-32-characters-long
+      RATE_LIMIT_WINDOW_MS: 900000
+      RATE_LIMIT_MAX_REQUESTS: 1000
+      CORS_ORIGIN: "*"
+      LOG_LEVEL: info
+      # OpenTelemetry
+      SERVICE_NAME: nodejs-gateway
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_SDK_DISABLED: "false"
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: prometheus
+      NODE_OPTIONS: --require ./src/observability/index.js
+      # Kafka
+      KAFKA_BROKER: kafka:9092
+    depends_on:
+      java-core:
+        condition: service_healthy
+      otel-collector:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - pulseops-network
+    volumes:
+      - ../../backend/nodejs-gateway/logs:/app/logs
+
+  # Go Processor Service
+  go-processor:
+    build:
+      context: ../../backend/go-processor
+      dockerfile: Dockerfile
+    container_name: pulseops-processor
+    ports:
+      - "8081:8081"
+      - "8888:8888"   # Prometheus metrics endpoint
+    environment:
+      PORT: 8081
+      ENVIRONMENT: development
+      LOG_LEVEL: info
+      FAILURE_RATE: 10
+      MIN_LATENCY: 50
+      MAX_LATENCY: 300
+      # OpenTelemetry
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_SDK_DISABLED: "false"
+      OTEL_TRACES_EXPORTER: otlp
+      # Kafka
+      KAFKA_BROKER: kafka:9092
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8081/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    networks:
+      - pulseops-network
+    depends_on:
+      - otel-collector
+    volumes:
+      - ../../backend/go-processor/logs:/app/logs
+
+  # ===== Phase 3: Event Streaming & Log Pipeline =====
+
+  # Zookeeper - Kafka coordination
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: pulseops-zookeeper
+    ports:
+      - "2181:2181"
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    networks:
+      - pulseops-network
+    healthcheck:
+      test: ["CMD", "echo", "ruok", "|", "nc", "localhost", "2181"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # Kafka Broker
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: pulseops-kafka
+    depends_on:
+      zookeeper:
+        condition: service_healthy
+    ports:
+      - "9092:9092"
+      - "29092:29092"
+      - "9101:9101"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_DELETE_TOPIC_ENABLE: "true"
+      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_LOG_RETENTION_BYTES: -1
+      KAFKA_LOG_SEGMENT_BYTES: 1073741824
+      KAFKA_LOG_CLEANUP_POLICY: delete
+      KAFKA_COMPRESSION_TYPE: snappy
+      KAFKA_JMX_PORT: 9101
+      KAFKA_JMX_HOSTNAME: kafka
+    networks:
+      - pulseops-network
+    healthcheck:
+      test: ["CMD", "kafka-broker-api-versions.sh", "--bootstrap-server", "localhost:9092"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - kafka-storage:/var/lib/kafka/data
+
+  # Kafka Topic Initialization
+  kafka-init:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: pulseops-kafka-init
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: /app/create-topics.sh
+    volumes:
+      - ../kafka/create-topics.sh:/app/create-topics.sh:ro
+    networks:
+      - pulseops-network
+    environment:
+      KAFKA_BROKER: kafka:9092
+
+  # Elasticsearch - Log storage and search
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.9.0
+    container_name: pulseops-elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    ports:
+      - "9200:9200"
+    networks:
+      - pulseops-network
+    volumes:
+      - elasticsearch-storage:/usr/share/elasticsearch/data
+      - ../elasticsearch/index-template.json:/tmp/index-template.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Elasticsearch - Index template initialization
+  elasticsearch-init:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.9.0
+    container_name: pulseops-elasticsearch-init
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    entrypoint: >
+      bash -c "
+      echo 'Waiting for Elasticsearch to be ready...' &&
+      sleep 5 &&
+      curl -X PUT http://elasticsearch:9200/_index_template/logs-template -H 'Content-Type: application/json' -d @/tmp/index-template.json &&
+      echo 'Index template created successfully'
+      "
+    volumes:
+      - ../elasticsearch/index-template.json:/tmp/index-template.json:ro
+    networks:
+      - pulseops-network
+
+  # Logstash - Log processing pipeline
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.9.0
+    container_name: pulseops-logstash
+    depends_on:
+      kafka:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+    volumes:
+      - ../logstash/logstash.conf:/usr/share/logstash/pipeline/logstash.conf:ro
+    environment:
+      - "LS_JAVA_OPTS=-Xms256m -Xmx256m"
+      - ELASTICSEARCH_HOST=elasticsearch:9200
+      - KAFKA_BROKER=kafka:9092
+    ports:
+      - "5000:5000"
+    networks:
+      - pulseops-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:5000 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Kibana - Log visualization and exploration
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.9.0
+    container_name: pulseops-kibana
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      - SERVER_NAME=kibana
+      - SERVER_HOST=0.0.0.0
+      - KIBANA_DEFAULTAPPID=discover
+    ports:
+      - "5601:5601"
+    networks:
+      - pulseops-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:5601/api/status || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+networks:
+  pulseops-network:
+    driver: bridge
+    name: pulseops-network
+
+volumes:
+  prometheus-storage:
+    name: prometheus-storage
+  grafana-storage:
+    name: grafana-storage
+  kafka-storage:
+    name: kafka-storage
+  elasticsearch-storage:
+    name: elasticsearch-storage
+

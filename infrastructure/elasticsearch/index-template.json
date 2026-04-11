@@ -1,0 +1,129 @@
+{
+  "index_patterns": ["logs-*"],
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0,
+      "index.lifecycle.name": "logs-lifecycle",
+      "index.lifecycle.rollover_alias": "logs",
+      "index.codec": "best_compression",
+      "index.refresh_interval": "30s"
+    },
+    "mappings": {
+      "properties": {
+        "timestamp": {
+          "type": "date",
+          "format": "strict_date_time||epoch_millis"
+        },
+        "@timestamp": {
+          "type": "date"
+        },
+        "service_name": {
+          "type": "keyword"
+        },
+        "service_version": {
+          "type": "keyword"
+        },
+        "environment": {
+          "type": "keyword"
+        },
+        "log_level": {
+          "type": "keyword"
+        },
+        "trace_id": {
+          "type": "keyword"
+        },
+        "span_id": {
+          "type": "keyword"
+        },
+        "correlation_id": {
+          "type": "keyword"
+        },
+        "request_id": {
+          "type": "keyword"
+        },
+        "endpoint": {
+          "type": "keyword",
+          "fields": {
+            "text": {
+              "type": "text"
+            }
+          }
+        },
+        "method": {
+          "type": "keyword"
+        },
+        "status_code": {
+          "type": "integer"
+        },
+        "response_time_ms": {
+          "type": "integer"
+        },
+        "request_size_bytes": {
+          "type": "integer"
+        },
+        "response_size_bytes": {
+          "type": "integer"
+        },
+        "message": {
+          "type": "text",
+          "analyzer": "standard"
+        },
+        "error": {
+          "type": "text",
+          "analyzer": "standard"
+        },
+        "user_id": {
+          "type": "keyword"
+        },
+        "ip_address": {
+          "type": "ip"
+        },
+        "metric_type": {
+          "type": "keyword"
+        },
+        "metric_value": {
+          "type": "double"
+        },
+        "unit": {
+          "type": "keyword"
+        },
+        "operation": {
+          "type": "keyword",
+          "fields": {
+            "text": {
+              "type": "text"
+            }
+          }
+        },
+        "start_time": {
+          "type": "date",
+          "format": "strict_date_time||epoch_millis"
+        },
+        "end_time": {
+          "type": "date",
+          "format": "strict_date_time||epoch_millis"
+        },
+        "duration_ms": {
+          "type": "long"
+        },
+        "status": {
+          "type": "keyword"
+        },
+        "labels": {
+          "type": "object",
+          "enabled": true
+        },
+        "custom_fields": {
+          "type": "object",
+          "enabled": true
+        }
+      }
+    }
+  },
+  "_meta": {
+    "description": "PulseOps Log Index Template",
+    "version": "1.0.0",
+    "created_date": "2026-04-11"
+  }
+}

@@ -1,0 +1,79 @@
+spring:
+  application:
+    name: pulseops-core-service
+  
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.H2Dialect
+        format_sql: true
+        use_sql_comments: true
+  
+  datasource:
+    url: jdbc:h2:mem:pulseopsdb
+    driverClassName: org.h2.Driver
+    username: sa
+    password:
+  
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+server:
+  port: 8080
+  servlet:
+    context-path: /api
+
+logging:
+  level:
+    root: INFO
+    com.pulseops: DEBUG
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+    file: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+  file:
+    name: logs/pulseops-core.log
+    max-size: 10MB
+    max-history: 10
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+  tracing:
+    sampling:
+      probability: 1.0  # Sample 100% of traces in development
+  otlp:
+    tracing:
+      endpoint: http://otel-collector:4317
+
+otel:
+  exporter:
+    otlp:
+      endpoint: http://otel-collector:4317
+  traces:
+    exporter: otlp
+  metrics:
+    exporter: prometheus
+  resource:
+    attributes:
+      service.name: pulseops-core-service
+      service.version: 1.0.0
+      environment: development
+  propagators: jaeger,w3c
+
+jwt:
+  secret: your-secret-key-change-in-production-environment-minimum-32-characters-long
+  expiration: 3600000  # 1 hour in milliseconds
+  refreshExpiration: 604800000  # 7 days in milliseconds

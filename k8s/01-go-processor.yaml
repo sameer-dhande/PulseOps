@@ -1,0 +1,85 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: go-processor
+  namespace: pulseops
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: go-processor
+  template:
+    metadata:
+      labels:
+        app: go-processor
+    spec:
+      containers:
+      - name: go-processor
+        image: pulseops/go-processor:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8001
+          name: api
+        - containerPort: 8002
+          name: metrics
+        env:
+        - name: PORT
+          value: "8001"
+        - name: KAFKA_BROKERS
+          valueFrom:
+            configMapKeyRef:
+              name: pulseops-config
+              key: KAFKA_BROKERS
+        - name: LOG_LEVEL
+          valueFrom:
+            configMapKeyRef:
+              name: pulseops-config
+              key: LOG_LEVEL
+        resources:
+          requests:
+            cpu: 250m
+            memory: 256Mi
+          limits:
+            cpu: 1000m
+            memory: 512Mi
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8001
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8001
+          initialDelaySeconds: 20
+          periodSeconds: 5
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app
+                  operator: In
+                  values:
+                  - go-processor
+              topologyKey: kubernetes.io/hostname
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: go-processor
+  namespace: pulseops
+spec:
+  type: ClusterIP
+  ports:
+  - port: 8001
+    targetPort: 8001
+    name: api
+  - port: 8002
+    targetPort: 8002
+    name: metrics
+  selector:
+    app: go-processor

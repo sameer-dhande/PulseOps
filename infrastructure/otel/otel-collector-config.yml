@@ -1,0 +1,108 @@
+# OpenTelemetry Collector Configuration
+# Receives traces and metrics from services, exports to Jaeger and Prometheus
+
+receivers:
+  # gRPC receiver for OTLP protocol (standard for OTel SDKs)
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+  # Prometheus receiver for collecting metrics from services
+  prometheus:
+    config:
+      scrape_configs:
+        # Java Core Service
+        - job_name: 'java-core'
+          static_configs:
+            - targets: ['java-core:9090']
+          metrics_path: '/actuator/prometheus'
+          scrape_interval: 15s
+
+        # Node.js Gateway
+        - job_name: 'nodejs-gateway'
+          static_configs:
+            - targets: ['nodejs-gateway:9091']
+          metrics_path: '/metrics'
+          scrape_interval: 15s
+
+        # Go Processor
+        - job_name: 'go-processor'
+          static_configs:
+            - targets: ['go-processor:8888']
+          metrics_path: '/metrics'
+          scrape_interval: 15s
+
+processors:
+  # Batch processor for better performance
+  batch:
+    send_batch_size: 1024
+    timeout: 10s
+
+  # Memory limiter to prevent OOMKiller
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 512
+    spike_limit_mib: 128
+
+  # Attributes processor to add resource attributes
+  attributes:
+    actions:
+      - key: service.version
+        value: 1.0.0
+        action: insert
+
+exporters:
+  # Jaeger exporter for traces
+  jaeger:
+    endpoint: localhost:14250
+
+  # Prometheus exporter for metrics
+  prometheus:
+    endpoint: "0.0.0.0:8888"
+    namespace: pulseops
+    const_labels:
+      environment: development
+
+  # Logging exporter for debugging
+  logging:
+    loglevel: debug
+
+  # OTLP exporter (for future use with cloud providers)
+  otlp:
+    endpoint: localhost:4317
+    tls:
+      insecure: true
+
+extensions:
+  # Health check extension
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+  # Performance Profiler
+  pprof:
+    endpoint: 0.0.0.0:1777
+
+service:
+  extensions: [health_check, pprof]
+
+  pipelines:
+    # Traces pipeline
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch, attributes]
+      exporters: [jaeger, logging]
+
+    # Metrics pipeline
+    metrics:
+      receivers: [otlp, prometheus]
+      processors: [memory_limiter, batch]
+      exporters: [prometheus, logging]
+
+    # Logs pipeline (optional)
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [logging]

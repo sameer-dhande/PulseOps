@@ -1,0 +1,104 @@
+# Prometheus Alerting Rules for PulseOps
+
+groups:
+  - name: pulseops_services
+    interval: 30s
+    rules:
+      # Service availability alerts
+      - alert: ServiceDown
+        expr: up{job=~"java-core|nodejs-gateway|go-processor"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} is down"
+          description: "{{ $labels.job }} has been down for more than 1 minute"
+
+      # High error rate alert
+      - alert: HighErrorRate
+        expr: |
+          (
+            sum(rate(http_requests_total{status=~"5.."}[5m])) by (job)
+            /
+            sum(rate(http_requests_total[5m])) by (job)
+          ) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High error rate on {{ $labels.job }}"
+          description: "{{ $labels.job }} has error rate > 10% (current: {{ $value | humanizePercentage }})"
+
+      # High latency alert
+      - alert: HighLatency
+        expr: |
+          histogram_quantile(0.95, rate(http_request_duration_seconds_bucket[5m])) > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High latency detected"
+          description: "95th percentile latency > 1s (current: {{ $value | humanizeDuration }})"
+
+      # Memory usage alert (Java)
+      - alert: HighMemoryUsage
+        expr: |
+          (
+            jvm_memory_usage_bytes{area="heap"}
+            /
+            jvm_memory_max_bytes{area="heap"}
+          ) > 0.8
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High JVM heap memory usage on {{ $labels.job }}"
+          description: "JVM heap memory usage > 80% (current: {{ $value | humanizePercentage }})"
+
+  - name: pulseops_infrastructure
+    interval: 30s
+    rules:
+      # Prometheus scrape failure
+      - alert: PrometheusScrapeFailed
+        expr: up{job="prometheus"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Prometheus is down"
+          description: "Prometheus instance has been down for more than 1 minute"
+
+      # OTel Collector health
+      - alert: OTelCollectorDown
+        expr: up{job="otel-collector"} == 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "OTel Collector is down"
+          description: "OpenTelemetry Collector has been down for more than 1 minute (tracing may be affected)"
+
+  - name: pulseops_performance
+    interval: 30s
+    rules:
+      # Request throughput anomaly
+      - alert: LowThroughput
+        expr: |
+          sum(rate(http_requests_total[5m])) < 10
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Unusually low request throughput"
+          description: "Request rate has dropped below 10 req/sec (current: {{ $value | humanize }})"
+
+      # High request queue
+      - alert: HighQueueLength
+        expr: |
+          node_queue_length > 100
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High request queue length"
+          description: "Queue length > 100 (current: {{ $value | humanize }})"

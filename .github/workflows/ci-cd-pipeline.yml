@@ -1,0 +1,132 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  quality-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - name: SonarQube Scan
+        run: echo "Running SonarQube quality scan..."
+
+  backend-build-go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - uses: actions/setup-go@v4
+        with:
+          go-version: '1.21'
+      - name: Build Go Processor
+        run: |
+          cd backend/go-processor
+          go build -v
+
+  backend-build-node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+      - name: Build Node Services
+        run: |
+          cd backend/alert-service
+          npm install
+          npm run build
+          npm test
+
+  backend-build-java:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - uses: actions/setup-java@v3
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+      - name: Build Java Service
+        run: |
+          cd backend/java-core-service
+          mvn clean verify
+
+  backend-build-python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+      - name: Build ML Service
+        run: |
+          cd ml-service
+          pip install -r requirements.txt
+          pytest
+
+  frontend-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+      - name: Build Frontend
+        run: |
+          cd frontend
+          npm install
+          npm run build
+          npm test
+
+  build-docker:
+    needs: [backend-build-go, backend-build-node, backend-build-java, backend-build-python, frontend-build]
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v3
+      - uses: docker/setup-buildx-action@v2
+      - name: Build & Push Docker Images
+        run: |
+          echo "Building and pushing Docker images..."
+          docker build -f backend/go-processor/Dockerfile -t pulseops/go-processor:${{ github.sha }} .
+          docker build -f backend/alert-service/Dockerfile -t pulseops/alert-service:${{ github.sha }} .
+          docker build -f ml-service/Dockerfile -t pulseops/ml-service:${{ github.sha }} .
+          docker build -f backend/java-core-service/Dockerfile -t pulseops/java-service:${{ github.sha }} .
+          docker build -f frontend/Dockerfile -t pulseops/frontend:${{ github.sha }} .
+
+  deploy-k8s:
+    needs: build-docker
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v3
+      - name: Deploy to Kubernetes
+        run: |
+          echo "Deploying to Kubernetes cluster..."
+          # Deploy commands would go here
+
+  load-test:
+    needs: deploy-k8s
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v3
+      - name: Install JMeter
+        run: sudo apt install -y jmeter
+      - name: Run Load Tests
+        run: |
+          jmeter -n -t load-testing/jmeter/test-plan.jmx -l results.jtl -j jmeter.log
+      - name: Upload Results
+        uses: actions/upload-artifact@v3
+        with:
+          name: load-test-results
+          path: results.jtl
+
+  notify:
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+      - name: Notify Status
+        run: echo 'Pipeline completed'

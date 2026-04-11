@@ -1,0 +1,149 @@
+# Java
+*.class
+*.jar
+*.war
+*.ear
+target/
+.classpath
+.project
+.settings/
+*.log
+
+# Maven
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+dependency-reduced-pom.xml
+buildNumber.properties
+.mvn/timing.properties
+.mvn/wrapper/maven-wrapper.jar
+
+# Spring Boot
+application-*.yml
+application-*.yaml
+application-*.properties
+
+# Node.js
+node_modules/
+npm-debug.log
+yarn-error.log
+package-lock.json
+yarn.lock
+dist/
+.env.local
+.env.*.local
+
+# Go
+*.exe
+*.exe~
+*.dll
+*.so
+*.so.*
+*.dylib
+*.test
+*.out
+/vendor/
+go.sum
+
+# IDEs and Editors
+.idea/
+*.iml
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+*.sublime-project
+*.sublime-workspace
+.vim/
+
+# Environment
+.env
+.env.local
+.env.*.local
+.env.production.local
+
+# Docker
+.docker/
+docker-compose.override.yml
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+
+# Database
+*.db
+*.sqlite
+*.h2.db
+
+# Build Output
+build/
+dist/
+out/
+bin/
+
+# Temporary Files
+.tmp/
+tmp/
+temp/
+*.bak
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+*.pid
+
+# Security
+.pem
+.key
+*.jks
+keystore
+truststore
+
+# Development
+.venv/
+env/
+venv/
+
+# Cache Files
+.cache/
+.gradle/
+
+# Local overrides
+local.properties
+override.env
+
+# System
+.AppleDouble
+.LSOverride
+._*
+
+# Misc
+.coverage
+.pytest_cache/
+htmlcov/
+.hypothesis/
+
+# Setup and temporary files
+*.sh
+!infrastructure/**/*.sh
+*.txt
+!requirements.txt
+NATIVE_SETUP_GUIDE.md
+QUICK_START.md
+INSTALL_AND_RUN.md
+SERVICES_RUNNING.md
+COMPLETE_SETUP_GUIDE.md
+run_services.py
+
+# Next.js
+.next/

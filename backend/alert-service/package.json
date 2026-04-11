@@ -1,0 +1,54 @@
+{
+  "name": "pulseops-alert-service",
+  "version": "5.0.0",
+  "description": "Real-time alert service for PulseOps anomaly detection with Email and Telegram integration",
+  "main": "alertService.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node alertService.js",
+    "dev": "nodemon alertService.js",
+    "build": "tsc",
+    "build:watch": "tsc --watch",
+    "test": "jest --detectOpenHandles",
+    "lint": "eslint .",
+    "format": "prettier --write ."
+  },
+  "keywords": [
+    "alerts",
+    "anomaly-detection",
+    "kafka",
+    "email",
+    "telegram",
+    "monitoring"
+  ],
+  "author": "PulseOps Team",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "express": "^4.18.2",
+    "jsonwebtoken": "^9.0.0",
+    "redis": "^4.6.12",
+    "kafkajs": "^2.2.4",
+    "nodemailer": "^6.9.7",
+    "node-telegram-bot-api": "^0.63.0",
+    "dotenv": "^16.3.1",
+    "pino": "^8.17.2",
+    "pino-pretty": "^10.3.1",
+    "joi": "^17.11.0",
+    "axios": "^1.6.5"
+  },
+  "devDependencies": {
+    "typescript": "^5.3.3",
+    "@types/node": "^20.10.6",
+    "@types/express": "^4.17.21",
+    "@types/jsonwebtoken": "^9.0.7",
+    "nodemon": "^3.0.2",
+    "jest": "^29.7.0",
+    "@types/jest": "^29.5.11",
+    "eslint": "^8.56.0",
+    "prettier": "^3.1.1",
+    "ts-node": "^10.9.2"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
