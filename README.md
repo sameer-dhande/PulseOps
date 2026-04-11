@@ -112,33 +112,6 @@ go run ./cmd
 ```
 ---
 
-## 🔄 Complete Request Flow
-
-```bash
-# 1. Login (get JWT token)
-TOKEN=$(curl -s -X POST http://localhost:3000/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"demo@pulseops.com","password":"demo123"}' | jq -r '.accessToken')
-
-# 2. Process request (requires auth)
-curl -X POST http://localhost:3000/process \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"payload":"test data"}'
-
-# 3. Ingest logs (requires auth)
-curl -X POST http://localhost:3000/logs \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"serviceName":"myapp","endpoint":"/api","method":"POST","statusCode":200,"latency":100}'
-
-# 4. Search logs (requires auth)
-curl -X GET 'http://localhost:3000/logs/search?query=myapp&limit=50' \
-  -H "Authorization: Bearer $TOKEN"
-```
-
----
-
 ## 🏗️ Architecture Overview
 
 
@@ -304,17 +277,6 @@ curl http://localhost:8081/api/health
 # Run test script
 bash test-integration.sh
 ```
-
-## 🔐 Demo Credentials
-
-| Field | Value |
-|-------|-------|
-| Email | demo@pulseops.com |
-| Password | demo123 |
-| Auto-created on startup | ✅ Yes |
-
----
-
 ## 🎓 Technology Stack
 
 ### Backend Services
@@ -343,3 +305,7 @@ bash test-integration.sh
 - **Elasticsearch**: Log indexing
 - **Kafka**: Event streaming
 - **Grafana**: Visualization
+
+## 👤 Author
+
+**Sameer Dhande**
