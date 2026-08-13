@@ -308,6 +308,6 @@ bash test-integration.sh
 
 ## 👤 Author
 
-**Sameer Dhande**
-**Yash Amane**
+- **Sameer Dhande**
+- **Yash Amane**
  
