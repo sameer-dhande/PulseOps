@@ -256,21 +256,6 @@ PulseOps/
 
 ---
 
-## 🧪 Testing
-
-### Health Checks
-
-```bash
-# Gateway health
-curl http://localhost:3000/health
-
-# Java Core health
-curl http://localhost:8080/api/auth/health
-
-# Go Processor health
-curl http://localhost:8081/api/health
-```
-
 ### Full Integration Test
 
 ```bash
